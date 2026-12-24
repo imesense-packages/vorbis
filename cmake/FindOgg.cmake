@@ -83,12 +83,23 @@ if(OGG_FOUND)
     set(OGG_INCLUDE_DIRS ${OGG_INCLUDE_DIR})
 
     if(NOT TARGET Ogg::ogg)
-    add_library(Ogg::ogg UNKNOWN IMPORTED)
+        add_library(Ogg::ogg UNKNOWN IMPORTED)
+
+        # On Apple platforms find_library() returns the framework bundle
+        # directory; point IMPORTED_LOCATION to the library inside it so
+        # CMake links against the framework (compatible with CMake < 3.28).
+        set(_ogg_imported_location "${OGG_LIBRARY}")
+        if(APPLE AND OGG_LIBRARY MATCHES "\\.framework/?$")
+            get_filename_component(_ogg_framework_dir "${OGG_LIBRARY}" ABSOLUTE)
+            get_filename_component(_ogg_framework_name "${_ogg_framework_dir}" NAME_WE)
+            set(_ogg_imported_location "${_ogg_framework_dir}/${_ogg_framework_name}")
+        endif()
+
         set_target_properties(Ogg::ogg PROPERTIES
             INTERFACE_INCLUDE_DIRECTORIES "${OGG_INCLUDE_DIRS}"
-            IMPORTED_LOCATION "${OGG_LIBRARIES}"
+            IMPORTED_LOCATION "${_ogg_imported_location}"
         )
-  endif()
+    endif()
 endif()
 
 mark_as_advanced(OGG_INCLUDE_DIR OGG_LIBRARY)

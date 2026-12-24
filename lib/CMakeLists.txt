@@ -73,8 +73,46 @@ if(MSVC)
     add_definitions(-D_CRT_NONSTDC_NO_DEPRECATE)
 endif()
 
-if (NOT BUILD_FRAMEWORK)
-    add_library(vorbis ${VORBIS_HEADERS} ${VORBIS_SOURCES})
+set(VORBIS_TARGET_SOURCES ${VORBIS_HEADERS} ${VORBIS_SOURCES})
+if(BUILD_FRAMEWORK)
+    list(APPEND VORBIS_TARGET_SOURCES
+        ${VORBIS_PUBLIC_HEADERS}
+        ${VORBISFILE_SOURCES}
+        ${VORBISENC_SOURCES}
+    )
+endif()
+
+add_library(vorbis ${VORBIS_TARGET_SOURCES})
+
+target_include_directories(vorbis
+    PUBLIC
+        $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
+target_link_libraries(vorbis
+    PUBLIC Ogg::ogg
+    PRIVATE $<$<BOOL:${HAVE_LIBM}>:m>
+)
+
+if(BUILD_FRAMEWORK)
+    set_target_properties(vorbis PROPERTIES
+        FRAMEWORK TRUE
+        FRAMEWORK_VERSION ${PROJECT_VERSION}
+        MACOSX_FRAMEWORK_IDENTIFIER org.xiph.vorbis
+        MACOSX_FRAMEWORK_SHORT_VERSION_STRING ${PROJECT_VERSION}
+        MACOSX_FRAMEWORK_BUNDLE_VERSION ${PROJECT_VERSION}
+        XCODE_ATTRIBUTE_INSTALL_PATH "@rpath"
+        PUBLIC_HEADER "${VORBIS_PUBLIC_HEADERS}"
+        OUTPUT_NAME Vorbis
+    )
+
+    install(TARGETS vorbis
+        FRAMEWORK DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    )
+else()
     add_library(vorbisenc ${VORBISENC_SOURCES})
     add_library(vorbisfile ${VORBISFILE_SOURCES})
 
@@ -85,13 +123,6 @@ if (NOT BUILD_FRAMEWORK)
     get_version_info(VORBISFILE_VERSION_INFO "VF_LIB_CURRENT" "VF_LIB_AGE" "VF_LIB_REVISION")
     set_target_properties(vorbisfile PROPERTIES SOVERSION ${VORBISFILE_VERSION_INFO})
 
-    target_include_directories(vorbis
-        PUBLIC
-            $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
-            $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
-       PRIVATE
-            ${CMAKE_CURRENT_SOURCE_DIR}
-    )
     target_include_directories(vorbisenc
         PUBLIC
             $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
@@ -105,10 +136,6 @@ if (NOT BUILD_FRAMEWORK)
             $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
     )
 
-    target_link_libraries(vorbis
-        PUBLIC Ogg::ogg
-        PRIVATE $<$<BOOL:${HAVE_LIBM}>:m>
-    )
     target_link_libraries(vorbisenc PUBLIC vorbis)
     target_link_libraries(vorbisfile PUBLIC vorbis)
 
@@ -147,17 +174,4 @@ if (NOT BUILD_FRAMEWORK)
         )
 
     endif()
-else()
-    add_library(vorbis ${VORBIS_PUBLIC_HEADERS} ${VORBIS_HEADERS} ${VORBIS_SOURCES} ${VORBISFILE_SOURCES} ${VORBISENC_SOURCES})
-    set_target_properties(vorbis PROPERTIES
-        FRAMEWORK TRUE
-        FRAMEWORK_VERSION ${PROJECT_VERSION}
-        MACOSX_FRAMEWORK_IDENTIFIER org.xiph.vorbis
-        MACOSX_FRAMEWORK_SHORT_VERSION_STRING ${PROJECT_VERSION}
-        MACOSX_FRAMEWORK_BUNDLE_VERSION ${PROJECT_VERSION}
-        XCODE_ATTRIBUTE_INSTALL_PATH "@rpath"
-        PUBLIC_HEADER "${VORBIS_PUBLIC_HEADERS}"
-        OUTPUT_NAME Vorbis
-    )
-    target_link_libraries(vorbis ${OGG_LIBRARIES})
 endif()
