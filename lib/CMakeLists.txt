@@ -97,6 +97,14 @@ target_link_libraries(vorbis
     PRIVATE $<$<BOOL:${HAVE_LIBM}>:m>
 )
 
+if(BUILD_SHARED_LIBS AND NOT WIN32)
+    if(APPLE)
+        set(VORBIS_INSTALL_RPATH "@loader_path")
+    else()
+        set(VORBIS_INSTALL_RPATH "$ORIGIN")
+    endif()
+endif()
+
 if(BUILD_FRAMEWORK)
     set_target_properties(vorbis PROPERTIES
         FRAMEWORK TRUE
@@ -122,6 +130,20 @@ else()
     set_target_properties(vorbisenc PROPERTIES SOVERSION ${VORBISENC_VERSION_INFO})
     get_version_info(VORBISFILE_VERSION_INFO "VF_LIB_CURRENT" "VF_LIB_AGE" "VF_LIB_REVISION")
     set_target_properties(vorbisfile PROPERTIES SOVERSION ${VORBISFILE_VERSION_INFO})
+
+    if(VORBIS_INSTALL_RPATH)
+        set_target_properties(vorbis vorbisenc vorbisfile PROPERTIES
+            INSTALL_RPATH "${VORBIS_INSTALL_RPATH}"
+            BUILD_WITH_INSTALL_RPATH ON
+        )
+    endif()
+
+    if(APPLE AND BUILD_SHARED_LIBS)
+        set_target_properties(vorbis vorbisenc vorbisfile PROPERTIES
+            MACOSX_RPATH ON
+            INSTALL_NAME_DIR "@rpath"
+        )
+    endif()
 
     target_include_directories(vorbisenc
         PUBLIC
