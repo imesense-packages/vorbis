@@ -73,10 +73,27 @@ if(MSVC)
     add_definitions(-D_CRT_NONSTDC_NO_DEPRECATE)
 endif()
 
+# A framework bundle keeps its headers flat, while consumers include them as
+# <vorbis/...>. Mirror the public headers into Headers/vorbis inside the
+# bundle so the framework can be consumed with the usual includes.
+set(VORBIS_FRAMEWORK_HEADER_COPIES)
+if(BUILD_FRAMEWORK)
+    foreach(_vorbis_header IN LISTS VORBIS_PUBLIC_HEADERS)
+        get_filename_component(_vorbis_header_name "${_vorbis_header}" NAME)
+        set(_vorbis_header_copy "${CMAKE_CURRENT_BINARY_DIR}/framework-headers/vorbis/${_vorbis_header_name}")
+        configure_file("${_vorbis_header}" "${_vorbis_header_copy}" COPYONLY)
+        list(APPEND VORBIS_FRAMEWORK_HEADER_COPIES "${_vorbis_header_copy}")
+    endforeach()
+    set_source_files_properties(${VORBIS_FRAMEWORK_HEADER_COPIES} PROPERTIES
+        MACOSX_PACKAGE_LOCATION "Headers/vorbis"
+    )
+endif()
+
 set(VORBIS_TARGET_SOURCES ${VORBIS_HEADERS} ${VORBIS_SOURCES})
 if(BUILD_FRAMEWORK)
     list(APPEND VORBIS_TARGET_SOURCES
         ${VORBIS_PUBLIC_HEADERS}
+        ${VORBIS_FRAMEWORK_HEADER_COPIES}
         ${VORBISFILE_SOURCES}
         ${VORBISENC_SOURCES}
     )
@@ -84,10 +101,16 @@ endif()
 
 add_library(vorbis ${VORBIS_TARGET_SOURCES})
 
+if(BUILD_FRAMEWORK)
+    set(_vorbis_install_include_dir "${CMAKE_INSTALL_LIBDIR}/Vorbis.framework/Headers")
+else()
+    set(_vorbis_install_include_dir "${CMAKE_INSTALL_INCLUDEDIR}")
+endif()
+
 target_include_directories(vorbis
     PUBLIC
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
-        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+        $<INSTALL_INTERFACE:${_vorbis_install_include_dir}>
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}
 )
@@ -115,9 +138,16 @@ if(BUILD_FRAMEWORK)
         XCODE_ATTRIBUTE_INSTALL_PATH "@rpath"
         PUBLIC_HEADER "${VORBIS_PUBLIC_HEADERS}"
         OUTPUT_NAME Vorbis
+        # Framework binary lives in <lib>/Vorbis.framework/Versions/<ver>/,
+        # so @loader_path/../../.. points at <lib> where sibling frameworks
+        # (e.g. Ogg.framework) are installed. Using the install RPATH in the
+        # build tree too avoids an absolute build-tree RPATH.
+        INSTALL_RPATH "@loader_path/../../.."
+        BUILD_WITH_INSTALL_RPATH ON
     )
 
     install(TARGETS vorbis
+        EXPORT VorbisTargets
         FRAMEWORK DESTINATION ${CMAKE_INSTALL_LIBDIR}
     )
 else()
@@ -170,30 +200,37 @@ else()
         ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
         FRAMEWORK DESTINATION ${CMAKE_INSTALL_LIBDIR}
     )
+endif()
 
-    if(INSTALL_CMAKE_PACKAGE_MODULE)
+export(EXPORT VorbisTargets NAMESPACE Vorbis:: FILE VorbisTargets.cmake)
 
+if(INSTALL_CMAKE_PACKAGE_MODULE)
     set(CMAKE_INSTALL_CONFIGDIR ${CMAKE_INSTALL_LIBDIR}/cmake/Vorbis)
 
-        install(EXPORT VorbisTargets
-            DESTINATION ${CMAKE_INSTALL_CONFIGDIR}
-            NAMESPACE Vorbis::
-        )
+    install(EXPORT VorbisTargets
+        DESTINATION ${CMAKE_INSTALL_CONFIGDIR}
+        NAMESPACE Vorbis::
+    )
 
+    include(CMakePackageConfigHelpers)
 
-        include(CMakePackageConfigHelpers)
-
-        configure_package_config_file(${PROJECT_SOURCE_DIR}/cmake/VorbisConfig.cmake.in ${PROJECT_BINARY_DIR}/VorbisConfig.cmake
-            INSTALL_DESTINATION ${CMAKE_INSTALL_CONFIGDIR}
-        )
-
-        write_basic_package_version_file(${PROJECT_BINARY_DIR}/VorbisConfigVersion.cmake
-            COMPATIBILITY SameMajorVersion
-        )
-
-        install(FILES ${PROJECT_BINARY_DIR}/VorbisConfig.cmake ${PROJECT_BINARY_DIR}/VorbisConfigVersion.cmake
-            DESTINATION ${CMAKE_INSTALL_CONFIGDIR}
-        )
-
+    if(BUILD_FRAMEWORK)
+        set(VORBIS_FRAMEWORK_BUILD TRUE)
+    else()
+        set(VORBIS_FRAMEWORK_BUILD FALSE)
     endif()
+
+    configure_package_config_file(${PROJECT_SOURCE_DIR}/cmake/VorbisConfig.cmake.in ${PROJECT_BINARY_DIR}/VorbisConfig.cmake
+        INSTALL_DESTINATION ${CMAKE_INSTALL_CONFIGDIR}
+        PATH_VARS CMAKE_INSTALL_FULL_INCLUDEDIR CMAKE_INSTALL_FULL_LIBDIR
+    )
+
+    write_basic_package_version_file(${PROJECT_BINARY_DIR}/VorbisConfigVersion.cmake
+        VERSION "${PROJECT_VERSION}"
+        COMPATIBILITY SameMajorVersion
+    )
+
+    install(FILES ${PROJECT_BINARY_DIR}/VorbisConfig.cmake ${PROJECT_BINARY_DIR}/VorbisConfigVersion.cmake
+        DESTINATION ${CMAKE_INSTALL_CONFIGDIR}
+    )
 endif()
