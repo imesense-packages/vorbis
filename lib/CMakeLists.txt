@@ -71,6 +71,9 @@ if(MSVC)
     add_definitions(-D_CRT_SECURE_NO_WARNINGS)
     add_definitions(-D_CRT_SECURE_NO_DEPRECATE)
     add_definitions(-D_CRT_NONSTDC_NO_DEPRECATE)
+    # Legacy code triggers these implicit conversion warnings at MSVC's
+    # default /W3 level; GCC/Clang do not report them without -Wconversion.
+    add_compile_options(/wd4244 /wd4305 /wd4267)
 endif()
 
 # A framework bundle keeps its headers flat, while consumers include them as
